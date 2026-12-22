@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Catatan Perdana dan Meterai</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--ink:#162033;--line:#cbd3df;--red:#c8102e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#111827;--card:#1c2639;--ink:#e8edf5;--line:#3b4863;--red:#e8354f;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:var(--red);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+main{max-width:960px;margin:auto;padding:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+label{display:block;margin-bottom:10px;font-weight:600}
+input,select{display:block;width:100%;padding:10px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px}
+button{font:inherit;padding:10px 16px;border-radius:6px;border:1px solid var(--red);background:var(--red);color:#fff;cursor:pointer}
+button.alt{background:var(--card);color:var(--ink);border-color:var(--line)}
+button:disabled{opacity:.5}
+nav{display:flex;gap:8px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px;align-items:end}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+th,td{border-bottom:1px solid var(--line);padding:8px;text-align:left}
+a{color:var(--red)}
+#msg{position:fixed;bottom:16px;left:16px;right:16px;background:var(--ink);color:var(--bg);padding:12px;border-radius:6px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><b>Perdana Telkomsel &amp; Meterai</b><span id="who" hidden><span id="nama"></span> <button class="alt" id="out">Keluar</button></span></header>
+<main>
+<section id="login" style="max-width:380px;margin:24px auto">
+  <form id="fLogin">
+    <label>Username<input name="username" required autocomplete="username"></label>
+    <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+    <button>Masuk</button>
+  </form>
+</section>
+<div id="app" hidden>
+  <nav><button data-t="Perdana">Perdana</button><button data-t="Meterai" class="alt">Meterai</button></nav>
+  <section>
+    <form id="fData" class="grid">
+      <label class="p">MSISDN<input name="msisdn" inputmode="numeric" placeholder="0812xxxxxxxx" pattern="(08|628)[0-9]{8,11}"></label>
+      <label class="p">Nama Pelanggan<input name="pelanggan"></label>
+      <label class="m">Jumlah Meterai<input name="jumlah" type="number" min="1"></label>
+      <label>Nama Inputer (CS)<input name="inputer" required></label>
+      <label>Nominal (Rp)<input name="nominal" type="number" min="1" required></label>
+      <label>Tipe Pembayaran<select name="bayar" required><option value="">Pilih</option><option>QRIS</option><option>TUNAI</option></select></label>
+      <label>Evidence (foto)<input name="file" type="file" accept="image/*" required></label>
+      <label><button>Simpan</button></label>
+    </form>
+    <small>Tanggal input terisi otomatis saat disimpan.</small>
+  </section>
+  <section>
+    <div class="grid">
+      <label>Dari<input type="date" id="dari"></label>
+      <label>Sampai<input type="date" id="sampai"></label>
+      <label><button class="alt" id="load">Tampilkan</button></label>
+    </div>
+    <p><span id="sum"></span> <a id="sheet" target="_blank" hidden>Buka Google Sheet</a></p>
+    <div class="scroll"><table id="tbl"></table></div>
+  </section>
+</div>
+</main>
+<div id="msg" role="status" hidden></div>
+<script>
+// GANTI dengan URL Web App dari Apps Script (berakhiran /exec)
+const API = 'https://script.google.com/macros/s/AKfycbzLl1nRY5tENoZMVS0mSOoi_QtvtSO1I_6UshzJr1TjLbGSiSVf0p0d7obpKcW8brYK/exec';
+
+const $ = s => document.querySelector(s);
+let me = JSON.parse(sessionStorage.getItem('me') || 'null');
+let jenis = 'Perdana', timer, seq = 0;
+
+function say(t) { $('#msg').textContent = t; $('#msg').hidden = false; clearTimeout(timer); timer = setTimeout(() => $('#msg').hidden = true, 5000); }
+
+async function api(body) {
+  let r;
+  try {
+    r = await (await fetch(API, { method: 'POST', body: JSON.stringify({ ...body, token: me && me.token }) })).json();
+  } catch { throw new Error('Tidak dapat menghubungi server. Cek internet dan URL Web App. Jika sedang menyimpan, cek daftar dulu sebelum mengulang.'); }
+  if (r.error === 'SESI') { logout(); throw new Error('Sesi berakhir, silakan masuk lagi.'); }
+  if (r.error) throw new Error(r.error);
+  return r;
+}
+
+function logout() { sessionStorage.removeItem('me'); me = null; $('#tbl').textContent = ''; $('#fData').reset(); show(); }
+
+function show() {
+  $('#login').hidden = !!me;
+  $('#app').hidden = $('#who').hidden = !me;
+  if (!me) return;
+  $('#nama').textContent = me.nama + ' (' + me.role + ')';
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+  $('#dari').value = $('#sampai').value = today;
+  tab(jenis);
+}
+
+function tab(t) {
+  jenis = t;
+  $('#fData').reset();
+  $('#fData').inputer.value = me.nama;
+  document.querySelectorAll('[data-t]').forEach(b => b.className = b.dataset.t === t ? '' : 'alt');
+  for (const [cls, on] of [['.p', t === 'Perdana'], ['.m', t === 'Meterai']])
+    document.querySelectorAll(cls).forEach(l => { l.hidden = !on; const i = l.querySelector('input'); i.required = on; i.disabled = !on; });
+  load();
+}
+
+async function load() {
+  const n = ++seq;
+  $('#tbl').textContent = ''; $('#sum').textContent = 'Memuat…';
+  try {
+    const r = await api({ action: 'list', jenis, dari: $('#dari').value, sampai: $('#sampai').value });
+    if (n !== seq) return;
+    const nom = r.head.indexOf('Nominal');
+    $('#sum').textContent = r.rows.length + ' transaksi, total Rp ' + r.rows.reduce((a, x) => a + Number(x[nom]), 0).toLocaleString('id-ID') + '.';
+    $('#sheet').hidden = !r.sheet; if (r.sheet) $('#sheet').href = r.sheet;
+    for (const row of [r.head, ...r.rows]) {
+      const tr = $('#tbl').insertRow();
+      row.forEach((v, i) => {
+        const td = tr.insertCell();
+        if (String(v).startsWith('https://')) { const a = document.createElement('a'); a.href = v; a.target = '_blank'; a.textContent = 'Lihat foto'; td.append(a); }
+        else td.textContent = i === nom && typeof v === 'number' ? v.toLocaleString('id-ID') : v;
+      });
+    }
+  } catch (e) { if (n === seq) { $('#sum').textContent = ''; say(e.message); } }
+}
+
+// perkecil foto agar unggah cepat
+async function foto(file) {
+  const img = await createImageBitmap(file);
+  const s = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = img.width * s; c.height = img.height * s;
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.7).split(',')[1];
+}
+
+$('#fLogin').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, b = f.querySelector('button'); b.disabled = true;
+  try {
+    me = await api({ action: 'login', username: f.username.value.trim(), password: f.password.value });
+    sessionStorage.setItem('me', JSON.stringify(me)); f.reset(); show();
+  } catch (x) { say(x.message); }
+  b.disabled = false;
+};
+
+$('#fData').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, b = f.querySelector('button'), kind = jenis;
+  const data = Object.fromEntries(new FormData(f)); delete data.file;
+  b.disabled = true; b.textContent = 'Menyimpan…';
+  try {
+    await api({ ...data, action: 'add', jenis: kind, foto: await foto(f.file.files[0]) });
+    say('Data tersimpan.'); tab(kind);
+  } catch (x) { say(x.message); }
+  b.disabled = false; b.textContent = 'Simpan';
+};
+
+document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => tab(b.dataset.t));
+$('#load').onclick = load;
+$('#out').onclick = logout;
+show();
+</script>
+</body>
+</html>
