@@ -17,7 +17,7 @@ input,select{display:block;width:100%;padding:10px;font:inherit;color:inherit;ba
 button{font:inherit;padding:10px 16px;border-radius:6px;border:1px solid var(--red);background:var(--red);color:#fff;cursor:pointer}
 button.alt{background:var(--card);color:var(--ink);border-color:var(--line)}
 button:disabled{opacity:.5}
-nav{display:flex;gap:8px;margin-bottom:16px}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px;align-items:end}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
@@ -38,11 +38,12 @@ a{color:var(--red)}
   </form>
 </section>
 <div id="app" hidden>
-  <nav><button data-t="Perdana">Perdana</button><button data-t="Meterai" class="alt">Meterai</button></nav>
+  <nav><button data-t="Perdana">Perdana</button><button data-t="Perdana Orbit" class="alt">Perdana Orbit</button><button data-t="Meterai" class="alt">Meterai</button></nav>
   <section>
     <form id="fData" class="grid">
       <label class="p">MSISDN<input name="msisdn" inputmode="numeric" placeholder="0812xxxxxxxx" pattern="(08|628)[0-9]{8,11}"></label>
       <label class="p">Nama Pelanggan<input name="pelanggan"></label>
+      <label class="o">IMEI Orbit<input name="imei" inputmode="numeric" maxlength="15" pattern="[0-9]{15}" placeholder="15 digit"></label>
       <label class="m">Jumlah Meterai<input name="jumlah" type="number" min="1"></label>
       <label>Nama Inputer (CS)<input name="inputer" required></label>
       <label>Nominal (Rp)<input name="nominal" type="number" min="1" required></label>
@@ -66,7 +67,7 @@ a{color:var(--red)}
 <div id="msg" role="status" hidden></div>
 <script>
 // GANTI dengan URL Web App dari Apps Script (berakhiran /exec)
-const API = 'https://script.google.com/macros/s/AKfycbzLl1nRY5tENoZMVS0mSOoi_QtvtSO1I_6UshzJr1TjLbGSiSVf0p0d7obpKcW8brYK/exec';
+const API = 'https://script.google.com/macros/s/AKfycbywXQKnEWCVDu243oWEaEPzlmKnNe4xTCxxiJUh3CPfHspI81XRkI7kbMapuhUd7Qta/exec';
 
 const $ = s => document.querySelector(s);
 let me = JSON.parse(sessionStorage.getItem('me') || 'null');
@@ -101,7 +102,7 @@ function tab(t) {
   $('#fData').reset();
   $('#fData').inputer.value = me.nama;
   document.querySelectorAll('[data-t]').forEach(b => b.className = b.dataset.t === t ? '' : 'alt');
-  for (const [cls, on] of [['.p', t === 'Perdana'], ['.m', t === 'Meterai']])
+  for (const [cls, on] of [['.p', t !== 'Meterai'], ['.o', t === 'Perdana Orbit'], ['.m', t === 'Meterai']])
     document.querySelectorAll(cls).forEach(l => { l.hidden = !on; const i = l.querySelector('input'); i.required = on; i.disabled = !on; });
   load();
 }
